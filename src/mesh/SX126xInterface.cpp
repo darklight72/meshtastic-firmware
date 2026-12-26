@@ -172,6 +172,15 @@ bool SX126xInterface::reinitChip()
     if (res == RADIOLIB_ERR_CHIP_NOT_FOUND || res == RADIOLIB_ERR_SPI_CMD_FAILED)
         return false;
 
+    // DIAGNOSTIC: Explicitly enter standby before post-initialization configuration.
+    if (res == RADIOLIB_ERR_NONE) {
+        int16_t standbyResult = lora.standby();
+        LOG_INFO("DIAG: Post-init standby returned %d", standbyResult);
+
+        if (standbyResult != RADIOLIB_ERR_NONE) {
+            return false;
+        }
+    }
     LOG_INFO("Frequency set to %f", getFreq());
     LOG_INFO("Bandwidth set to %f", bw);
     LOG_INFO("Power output set to %d", power);
@@ -184,7 +193,9 @@ bool SX126xInterface::reinitChip()
     // are: SX1262, SX1268: 0x38 (140 mA), SX1261: 0x18 (60 mA)
     // FIXME: Not ideal to increase SX1261 current limit above 60mA as it can only transmit max 15dBm, should probably only do it
     // if using SX1262 or SX1268
-    res = lora.setCurrentLimit(currentLimit);
+    //res = lora.setCurrentLimit(currentLimit);
+    // DIAGNOSTIC: Use SX1261 default OCP limit instead of SX1262's 140 mA.
+    res = lora.setCurrentLimit(60.0f);
     LOG_DEBUG_RADIO("Current limit set to %f", currentLimit);
     LOG_DEBUG_RADIO("Current limit set result %d", res);
 
@@ -243,6 +254,7 @@ bool SX126xInterface::reinitChip()
         LOG_INFO("Set RX gain to power saving mode; result: %d", result);
     }
 
+    /*
     // Undocumented SX1262 register patch recommended by Heltec/Semtech for improved RX sensitivity.
     // Sets bit 0 of register 0x8B5.
     if (module.SPIsetRegValue(0x8B5, 0x01, 0, 0) == RADIOLIB_ERR_NONE) {
@@ -250,10 +262,23 @@ bool SX126xInterface::reinitChip()
     } else {
         LOG_WARN("Can't apply SX1262 reg 0x8B5 RX patch");
     }
+    */
+    // DIAGNOSTIC: Skip SX1262-specific RX patch on SX1261 hardware.
+    // TODO: Determine whether register 0x8B5 is appropriate for SX1261.
+    LOG_INFO("DIAG: Skipping SX1262 RX patch");
 
-    // Temporarily skip redundant CRC configuration.
-    // RadioLib already configures CRC during begin().
-    // TODO: Investigate RadioLib error -707 when calling setCRC() again.
+    // DIAGNOSTIC: Restore CRC configuration to identify the source of error -707.
+    LOG_INFO("DIAG: Pre-CRC res=%d", res);
+
+    if (res == RADIOLIB_ERR_NONE) {
+        // Diagnostic: Allow radio state to settle before updating packet parameters.
+        delay(10);
+
+        res = lora.setCRC(RADIOLIB_SX126X_LORA_CRC_ON);
+        LOG_INFO("DIAG: setCRC() returned %d", res);
+    } else {
+        LOG_INFO("DIAG: CRC skipped because res=%d", res);
+    }
 
 #ifdef SX126X_NO_POWER_OPTIMIZATION_TABLE
     // begin() applied the optimization table; re-apply the fixed PA config.
