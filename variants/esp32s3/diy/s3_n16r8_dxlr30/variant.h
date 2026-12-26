@@ -13,6 +13,9 @@
 // Switch from SX1262 to SX1261
 #define USE_SX1262
 
+// Custom DX-LR30 module identifies as SX1261.
+#define DX_LR30_SX1261
+
 #define LORA_SCK    12
 #define LORA_MISO   13
 #define LORA_MOSI   11

@@ -172,10 +172,9 @@ bool SX126xInterface::reinitChip()
     if (res == RADIOLIB_ERR_CHIP_NOT_FOUND || res == RADIOLIB_ERR_SPI_CMD_FAILED)
         return false;
 
-    // DIAGNOSTIC: Explicitly enter standby before post-initialization configuration.
+    // Ensure the SX126x is in standby before post-initialization configuration.
     if (res == RADIOLIB_ERR_NONE) {
         int16_t standbyResult = lora.standby();
-        LOG_INFO("DIAG: Post-init standby returned %d", standbyResult);
 
         if (standbyResult != RADIOLIB_ERR_NONE) {
             return false;
@@ -193,27 +192,32 @@ bool SX126xInterface::reinitChip()
     // are: SX1262, SX1268: 0x38 (140 mA), SX1261: 0x18 (60 mA)
     // FIXME: Not ideal to increase SX1261 current limit above 60mA as it can only transmit max 15dBm, should probably only do it
     // if using SX1262 or SX1268
-    //res = lora.setCurrentLimit(currentLimit);
-    // DIAGNOSTIC: Use SX1261 default OCP limit instead of SX1262's 140 mA.
-    res = lora.setCurrentLimit(60.0f);
-    LOG_DEBUG_RADIO("Current limit set to %f", currentLimit);
+    // SX1261 uses a 60 mA OCP limit rather than the SX1262's 140 mA.
+    // Use the SX1261 OCP limit for our custom hardware.
+    // Preserve the existing limit for other SX126x radios.
+#ifdef DX_LR30_SX1261
+    const float ocpLimit = 60.0f;
+#else
+    const float ocpLimit = currentLimit;
+#endif
+
+    res = lora.setCurrentLimit(ocpLimit);
+    LOG_DEBUG_RADIO("Current limit set to %f", ocpLimit);
     LOG_DEBUG_RADIO("Current limit set result %d", res);
 
+#ifndef DX_LR30_SX1261
     if (res == RADIOLIB_ERR_NONE) {
 #ifdef SX126X_DIO2_AS_RF_SWITCH
         bool dio2AsRfSwitch = true;
 #elif defined(ARCH_PORTDUINO)
-        bool dio2AsRfSwitch = false;
-        if (portduino_config.dio2_as_rf_switch) {
-            dio2AsRfSwitch = true;
-        }
+        bool dio2AsRfSwitch = portduino_config.dio2_as_rf_switch;
 #else
         bool dio2AsRfSwitch = false;
 #endif
-        // Temporarily skip DIO2 RF-switch configuration.
-        // The DX-LR30 breakout uses external RXEN/TXEN control.
-        // TODO: Investigate RadioLib error -707 when configuring DIO2.
+        res = lora.setDio2AsRfSwitch(dio2AsRfSwitch);
+        LOG_DEBUG_RADIO("Set DIO2 as %sRF switch, result: %d", dio2AsRfSwitch ? "" : "not ", res);
     }
+#endif
 
     if (res == RADIOLIB_ERR_NONE && tcxoVoltage > 0) {
         // Standby and TX/RX fallback on STDBY_XOSC keep the TCXO powered
@@ -254,30 +258,19 @@ bool SX126xInterface::reinitChip()
         LOG_INFO("Set RX gain to power saving mode; result: %d", result);
     }
 
-    /*
-    // Undocumented SX1262 register patch recommended by Heltec/Semtech for improved RX sensitivity.
-    // Sets bit 0 of register 0x8B5.
+#ifndef DX_LR30_SX1261
+    // SX1262 RX sensitivity patch recommended by Heltec/Semtech.
+    // Sets bit 0 of register 0x08B5.
     if (module.SPIsetRegValue(0x8B5, 0x01, 0, 0) == RADIOLIB_ERR_NONE) {
         LOG_INFO("Applied SX1262 reg 0x8B5 RX patch");
     } else {
         LOG_WARN("Can't apply SX1262 reg 0x8B5 RX patch");
     }
-    */
-    // DIAGNOSTIC: Skip SX1262-specific RX patch on SX1261 hardware.
-    // TODO: Determine whether register 0x8B5 is appropriate for SX1261.
-    LOG_INFO("DIAG: Skipping SX1262 RX patch");
+#endif
 
-    // DIAGNOSTIC: Restore CRC configuration to identify the source of error -707.
-    LOG_INFO("DIAG: Pre-CRC res=%d", res);
-
+    // Configure LoRa CRC after radio initialization and standby transition.
     if (res == RADIOLIB_ERR_NONE) {
-        // Diagnostic: Allow radio state to settle before updating packet parameters.
-        delay(10);
-
         res = lora.setCRC(RADIOLIB_SX126X_LORA_CRC_ON);
-        LOG_INFO("DIAG: setCRC() returned %d", res);
-    } else {
-        LOG_INFO("DIAG: CRC skipped because res=%d", res);
     }
 
 #ifdef SX126X_NO_POWER_OPTIMIZATION_TABLE

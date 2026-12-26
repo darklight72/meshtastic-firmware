@@ -13,7 +13,11 @@ class SX1262Interface : public SX126xInterface
                     RADIOLIB_PIN_TYPE busy);
 
   protected:
+#ifdef DX_LR30_SX1261
     SX1261 chip;
+#else
+    SX1262 chip;
+#endif
 
     int16_t beginChip(bool useRegulatorLDO) override
     {
