@@ -187,7 +187,6 @@ bool SX126xInterface::reinitChip()
     res = lora.setCurrentLimit(currentLimit);
     LOG_DEBUG_RADIO("Current limit set to %f", currentLimit);
     LOG_DEBUG_RADIO("Current limit set result %d", res);
-    LOG_INFO("DIAG: setCurrentLimit(%f) returned %d", currentLimit, res);
 
     if (res == RADIOLIB_ERR_NONE) {
 #ifdef SX126X_DIO2_AS_RF_SWITCH
@@ -200,14 +199,9 @@ bool SX126xInterface::reinitChip()
 #else
         bool dio2AsRfSwitch = false;
 #endif
-        /*res = lora.setDio2AsRfSwitch(dio2AsRfSwitch);
-        LOG_DEBUG_RADIO("Set DIO2 as %sRF switch, result: %d", dio2AsRfSwitch ? "" : "not ", res);
-        LOG_INFO("DIAG: setDio2AsRfSwitch(%d) returned %d", dio2AsRfSwitch, res);*/
-        // DIAGNOSTIC: Skip DIO2 RF-switch configuration.
-        // This board uses external RXEN/TXEN pins.
-        // Do not issue SetDio2AsRfSwitch until we understand error -707.
-
-        LOG_INFO("DIAG: Skipping setDio2AsRfSwitch()");
+        // Temporarily skip DIO2 RF-switch configuration.
+        // The DX-LR30 breakout uses external RXEN/TXEN control.
+        // TODO: Investigate RadioLib error -707 when configuring DIO2.
     }
 
     if (res == RADIOLIB_ERR_NONE && tcxoVoltage > 0) {
@@ -257,17 +251,9 @@ bool SX126xInterface::reinitChip()
         LOG_WARN("Can't apply SX1262 reg 0x8B5 RX patch");
     }
 
-    //if (res == RADIOLIB_ERR_NONE)
-    //    res = lora.setCRC(RADIOLIB_SX126X_LORA_CRC_ON);
-    /*if (res == RADIOLIB_ERR_NONE) {
-    res = lora.setCRC(RADIOLIB_SX126X_LORA_CRC_ON);
-    LOG_INFO("DIAG: setCRC() returned %d", res);
-    } else {
-    LOG_INFO("DIAG: setCRC() skipped, previous error %d", res);
-    }*/
-    // DIAGNOSTIC: CRC was configured during RadioLib begin().
-    // Skip the additional CRC configuration for this test.
-    LOG_INFO("DIAG: Skipping redundant setCRC()");
+    // Temporarily skip redundant CRC configuration.
+    // RadioLib already configures CRC during begin().
+    // TODO: Investigate RadioLib error -707 when calling setCRC() again.
 
 #ifdef SX126X_NO_POWER_OPTIMIZATION_TABLE
     // begin() applied the optimization table; re-apply the fixed PA config.
